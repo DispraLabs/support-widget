@@ -53,12 +53,7 @@ function writeStorage(key: string, value: StoredSession | null): void {
       window.localStorage.removeItem(key);
     }
   } catch {
-    /* Storage disabled or full; keep session in memory only. */
   }
-}
-
-function formatUploadError(prefix: string): Error {
-  return new Error(prefix);
 }
 
 export interface SupportClient {
@@ -168,12 +163,13 @@ export function createSupportClient(opts: SupportClientOptions): SupportClient {
   async function ensureSession(): Promise<StoredSession> {
     const current = getSession();
     if (current) return current;
-    if (!opts.getSsoToken) {
+    const mintSsoToken = opts.getSsoToken;
+    if (!mintSsoToken) {
       throw new SupportApiError(401, "sign_in_required", "Sign in to continue.");
     }
     if (!inflightAuth) {
       inflightAuth = (async () => {
-        const jwt = await opts.getSsoToken!();
+        const jwt = await mintSsoToken();
         const res = await sso(jwt);
         return {
           session_token: res.session_token,
@@ -263,10 +259,10 @@ export function createSupportClient(opts: SupportClientOptions): SupportClient {
           body: file,
         });
       } catch {
-        throw formatUploadError("Could not upload that file. Check your connection and try again.");
+        throw new Error("Could not upload that file. Check your connection and try again.");
       }
       if (!putRes.ok) {
-        throw formatUploadError("Could not upload that file.");
+        throw new Error("Could not upload that file.");
       }
       await request<void>(`/attachments/${slot.attachment_id}/confirm`, {
         method: "POST",

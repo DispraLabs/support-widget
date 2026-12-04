@@ -17,7 +17,6 @@ function svgBase(size: number, props: SVGProps<SVGSVGElement>) {
   };
 }
 
-/** Quiet monochrome lifebuoy icon — meaningful support trigger without loud chat-bubble clutter. */
 export function LifebuoyIcon({ size = 18, ...props }: IconProps) {
   return (
     <svg {...svgBase(size, props)}>

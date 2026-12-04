@@ -49,7 +49,6 @@ describe("createSupportClient", () => {
     expect(created.number).toBe(42);
     expect(getSsoToken).toHaveBeenCalledTimes(1);
 
-    // Second request reuses cached session without minting a second JWT.
     await client.withSession((tok) =>
       client.createRequest(
         { topic: "Billing", impact: "minor", subject: "Invoice", description: "Need PDF" },

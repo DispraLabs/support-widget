@@ -38,9 +38,6 @@ function writeStorage(key, value) {
   } catch {
   }
 }
-function formatUploadError(prefix) {
-  return new Error(prefix);
-}
 function createSupportClient(opts) {
   const baseUrl = opts.apiBase.replace(/\/+$/, "");
   const slug = opts.portalSlug.trim();
@@ -109,12 +106,13 @@ function createSupportClient(opts) {
   async function ensureSession() {
     const current = getSession();
     if (current) return current;
-    if (!opts.getSsoToken) {
+    const mintSsoToken = opts.getSsoToken;
+    if (!mintSsoToken) {
       throw new SupportApiError(401, "sign_in_required", "Sign in to continue.");
     }
     if (!inflightAuth) {
       inflightAuth = (async () => {
-        const jwt = await opts.getSsoToken();
+        const jwt = await mintSsoToken();
         const res = await sso(jwt);
         return {
           session_token: res.session_token,
@@ -192,10 +190,10 @@ function createSupportClient(opts) {
           body: file
         });
       } catch {
-        throw formatUploadError("Could not upload that file. Check your connection and try again.");
+        throw new Error("Could not upload that file. Check your connection and try again.");
       }
       if (!putRes.ok) {
-        throw formatUploadError("Could not upload that file.");
+        throw new Error("Could not upload that file.");
       }
       await request(`/attachments/${slot.attachment_id}/confirm`, {
         method: "POST",

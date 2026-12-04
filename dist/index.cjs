@@ -43,9 +43,6 @@ function writeStorage(key, value) {
   } catch {
   }
 }
-function formatUploadError(prefix) {
-  return new Error(prefix);
-}
 function createSupportClient(opts) {
   const baseUrl = opts.apiBase.replace(/\/+$/, "");
   const slug = opts.portalSlug.trim();
@@ -114,12 +111,13 @@ function createSupportClient(opts) {
   async function ensureSession() {
     const current = getSession();
     if (current) return current;
-    if (!opts.getSsoToken) {
+    const mintSsoToken = opts.getSsoToken;
+    if (!mintSsoToken) {
       throw new SupportApiError(401, "sign_in_required", "Sign in to continue.");
     }
     if (!inflightAuth) {
       inflightAuth = (async () => {
-        const jwt = await opts.getSsoToken();
+        const jwt = await mintSsoToken();
         const res = await sso(jwt);
         return {
           session_token: res.session_token,
@@ -197,10 +195,10 @@ function createSupportClient(opts) {
           body: file
         });
       } catch {
-        throw formatUploadError("Could not upload that file. Check your connection and try again.");
+        throw new Error("Could not upload that file. Check your connection and try again.");
       }
       if (!putRes.ok) {
-        throw formatUploadError("Could not upload that file.");
+        throw new Error("Could not upload that file.");
       }
       await request(`/attachments/${slot.attachment_id}/confirm`, {
         method: "POST",
@@ -220,58 +218,8 @@ function createSupportClient(opts) {
     }
   };
 }
-function svgBase(size, props) {
-  return {
-    width: size,
-    height: size,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.75,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    "aria-hidden": true,
-    ...props
-  };
-}
-function LifebuoyIcon({ size = 18, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
-    /* @__PURE__ */ jsxRuntime.jsx("circle", { cx: "12", cy: "12", r: "9" }),
-    /* @__PURE__ */ jsxRuntime.jsx("circle", { cx: "12", cy: "12", r: "3.8" }),
-    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m6.3 6.3 2.9 2.9M14.8 14.8l2.9 2.9M17.7 6.3l-2.9 2.9M9.2 14.8l-2.9 2.9" })
-  ] });
-}
-function CloseIcon({ size = 16, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, props), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M18 6 6 18M6 6l12 12" }) });
-}
-function PaperclipIcon({ size = 14, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, props), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" }) });
-}
-function ExternalLinkIcon({ size = 14, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
-    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M14 4h6v6" }),
-    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M10 14 20 4" }),
-    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" })
-  ] });
-}
-function ArrowLeftIcon({ size = 15, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, props), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M19 12H5M12 19l-7-7 7-7" }) });
-}
-function CheckCircleIcon({ size = 20, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
-    /* @__PURE__ */ jsxRuntime.jsx("circle", { cx: "12", cy: "12", r: "9" }),
-    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m8.5 12.2 2.4 2.4 4.8-5.1" })
-  ] });
-}
-function DocIcon({ size = 14, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
-    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" }),
-    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M14 3v5h5M9 13h6M9 17h4" })
-  ] });
-}
-function StarIcon({ size = 16, filled = false, ...props }) {
-  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, { ...props, fill: filled ? "currentColor" : "none" }), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m12 3.4 2.6 5.3 5.9.8-4.2 4.1 1 5.9-5.3-2.8-5.3 2.8 1-5.9-4.2-4.1 5.9-.8z" }) });
-}
+
+// src/format.ts
 var DEFAULT_IMPACT_OPTIONS = [
   { code: "blocked", label: "I can't work at all" },
   { code: "major", label: "It's badly affecting my work" },
@@ -334,6 +282,101 @@ function formatReplyWindow(minutes) {
   const hrs = Math.round(minutes / 60);
   return `Typical first reply within ${hrs} hour${hrs === 1 ? "" : "s"}.`;
 }
+function svgBase(size, props) {
+  return {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.75,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true,
+    ...props
+  };
+}
+function LifebuoyIcon({ size = 18, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
+    /* @__PURE__ */ jsxRuntime.jsx("circle", { cx: "12", cy: "12", r: "9" }),
+    /* @__PURE__ */ jsxRuntime.jsx("circle", { cx: "12", cy: "12", r: "3.8" }),
+    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m6.3 6.3 2.9 2.9M14.8 14.8l2.9 2.9M17.7 6.3l-2.9 2.9M9.2 14.8l-2.9 2.9" })
+  ] });
+}
+function CloseIcon({ size = 16, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, props), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M18 6 6 18M6 6l12 12" }) });
+}
+function PaperclipIcon({ size = 14, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, props), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" }) });
+}
+function ExternalLinkIcon({ size = 14, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
+    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M14 4h6v6" }),
+    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M10 14 20 4" }),
+    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" })
+  ] });
+}
+function ArrowLeftIcon({ size = 15, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, props), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M19 12H5M12 19l-7-7 7-7" }) });
+}
+function CheckCircleIcon({ size = 20, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
+    /* @__PURE__ */ jsxRuntime.jsx("circle", { cx: "12", cy: "12", r: "9" }),
+    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m8.5 12.2 2.4 2.4 4.8-5.1" })
+  ] });
+}
+function DocIcon({ size = 14, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsxs("svg", { ...svgBase(size, props), children: [
+    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" }),
+    /* @__PURE__ */ jsxRuntime.jsx("path", { d: "M14 3v5h5M9 13h6M9 17h4" })
+  ] });
+}
+function StarIcon({ size = 16, filled = false, ...props }) {
+  return /* @__PURE__ */ jsxRuntime.jsx("svg", { ...svgBase(size, { ...props, fill: filled ? "currentColor" : "none" }), children: /* @__PURE__ */ jsxRuntime.jsx("path", { d: "m12 3.4 2.6 5.3 5.9.8-4.2 4.1 1 5.9-5.3-2.8-5.3 2.8 1-5.9-4.2-4.1 5.9-.8z" }) });
+}
+function useAttachmentUpload(uploadFile) {
+  const [attachments, setAttachments] = react.useState([]);
+  const [uploading, setUploading] = react.useState(false);
+  const [uploadError, setUploadError] = react.useState("");
+  const fileInputRef = react.useRef(null);
+  async function uploadFiles(files) {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+    setUploadError("");
+    setUploading(true);
+    try {
+      const uploaded = [];
+      for (const file of list) {
+        uploaded.push(await uploadFile(file));
+      }
+      setAttachments((prev) => [...prev, ...uploaded]);
+    } catch (err) {
+      setUploadError(errorMessage(err));
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+  function removeAttachment(id) {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }
+  function clearAttachments() {
+    setAttachments([]);
+  }
+  function clearError() {
+    setUploadError("");
+  }
+  return {
+    attachments,
+    uploading,
+    uploadError,
+    fileInputRef,
+    uploadFiles,
+    removeAttachment,
+    clearAttachments,
+    clearError
+  };
+}
 function AttachmentChips({
   items,
   onRemove
@@ -387,7 +430,7 @@ function CustomFormField({
     )
   ] });
 }
-function ReportTab({
+function ReportView({
   client,
   portal,
   portalUrl,
@@ -395,9 +438,9 @@ function ReportTab({
   user,
   contextEntries,
   contextNote,
+  runAuthed,
   onSubmitted,
-  onViewRequest,
-  ensureAuth
+  onViewRequest
 }) {
   const forms = portal?.forms ?? [];
   const impacts = portal?.impact_options?.length ? portal.impact_options : DEFAULT_IMPACT_OPTIONS;
@@ -409,14 +452,21 @@ function ReportTab({
   const [impact, setImpact] = react.useState("minor");
   const [topic, setTopic] = react.useState(() => pickInitialTopic(forms, defaultTopic));
   const [fields, setFields] = react.useState({});
-  const [attachments, setAttachments] = react.useState([]);
-  const [uploading, setUploading] = react.useState(false);
   const [submitting, setSubmitting] = react.useState(false);
   const [error, setError] = react.useState("");
   const [showContext, setShowContext] = react.useState(false);
   const [suggestions, setSuggestions] = react.useState([]);
   const [created, setCreated] = react.useState(null);
-  const fileInputRef = react.useRef(null);
+  const {
+    attachments,
+    uploading,
+    uploadError,
+    fileInputRef,
+    uploadFiles,
+    removeAttachment,
+    clearAttachments,
+    clearError: clearUploadError
+  } = useAttachmentUpload((file) => runAuthed((tok) => client.uploadAttachment(file, tok)));
   react.useEffect(() => {
     if (forms.length > 0 && !forms.some((f) => f.topic === topic)) {
       setTopic(pickInitialTopic(forms, defaultTopic));
@@ -440,29 +490,11 @@ function ReportTab({
   }, [client, portal, subject]);
   const activeForm = react.useMemo(() => forms.find((f) => f.topic === topic), [forms, topic]);
   const formFields = activeForm?.fields ?? [];
-  async function uploadFiles(files) {
-    const list = Array.from(files);
-    if (list.length === 0) return;
-    setError("");
-    setUploading(true);
-    try {
-      const token = await ensureAuth();
-      const uploaded = [];
-      for (const file of list) {
-        uploaded.push(await client.uploadAttachment(file, token));
-      }
-      setAttachments((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  }
   function handlePaste(e) {
     const files = Array.from(e.clipboardData?.files ?? []);
     if (files.length > 0) {
       e.preventDefault();
+      setError("");
       void uploadFiles(files);
     }
   }
@@ -474,6 +506,7 @@ function ReportTab({
       return;
     }
     setError("");
+    clearUploadError();
     setSubmitting(true);
     try {
       const fullBody = appendContext(description, contextEntries);
@@ -490,15 +523,14 @@ function ReportTab({
         subject: subject.trim(),
         description: fullBody,
         fields: Object.keys(customFields).length > 0 ? customFields : void 0,
-        attachment_ids: attachments.length > 0 ? attachments.map((a) => a.id) : void 0,
-        website: ""
+        attachment_ids: attachments.length > 0 ? attachments.map((a) => a.id) : void 0
       };
-      const res = portal?.access_mode === "open" ? await client.createRequest(reqBody, client.cachedSession()?.session_token) : await client.withSession((tok) => client.createRequest(reqBody, tok));
+      const res = await runAuthed((tok) => client.createRequest(reqBody, tok));
       setCreated(res);
       setSubject("");
       setDescription("");
       setFields({});
-      setAttachments([]);
+      clearAttachments();
       onSubmitted(res);
     } catch (err) {
       setError(errorMessage(err));
@@ -533,6 +565,7 @@ function ReportTab({
       ] })
     ] });
   }
+  const displayError = error || uploadError;
   return /* @__PURE__ */ jsxRuntime.jsxs("form", { className: "dsw-stack", onSubmit: (e) => void handleSubmit(e), children: [
     needsManualIdentity && /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-grid2", children: [
       /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-field", children: [
@@ -670,7 +703,10 @@ function ReportTab({
           accept: "image/*,.txt,.log,.json,.pdf,.csv",
           style: { display: "none" },
           onChange: (e) => {
-            if (e.target.files) void uploadFiles(e.target.files);
+            if (e.target.files) {
+              setError("");
+              void uploadFiles(e.target.files);
+            }
           }
         }
       ),
@@ -687,13 +723,7 @@ function ReportTab({
           ]
         }
       ),
-      /* @__PURE__ */ jsxRuntime.jsx(
-        AttachmentChips,
-        {
-          items: attachments,
-          onRemove: (id) => setAttachments((prev) => prev.filter((a) => a.id !== id))
-        }
-      )
+      /* @__PURE__ */ jsxRuntime.jsx(AttachmentChips, { items: attachments, onRemove: removeAttachment })
     ] }),
     contextEntries.length > 0 && /* @__PURE__ */ jsxRuntime.jsxs("div", { children: [
       /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-ctx-line", children: [
@@ -718,54 +748,43 @@ function ReportTab({
         v
       ] }, k)) })
     ] }),
-    error && /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-error", role: "alert", children: error }),
+    displayError && /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-error", role: "alert", children: displayError }),
     /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-actions", children: /* @__PURE__ */ jsxRuntime.jsx("button", { type: "submit", className: "dsw-btn dsw-btn--primary", disabled: submitting || uploading, children: submitting ? "Sending\u2026" : "Send report" }) })
   ] });
 }
-function RequestThreadView({
+function ThreadView({
   client,
   detail,
   onBack,
   onReload
 }) {
   const [reply, setReply] = react.useState("");
-  const [attachments, setAttachments] = react.useState([]);
-  const [uploading, setUploading] = react.useState(false);
   const [sending, setSending] = react.useState(false);
   const [acting, setActing] = react.useState(false);
   const [score, setScore] = react.useState(detail.rating?.score ?? 0);
   const [comment, setComment] = react.useState(detail.rating?.comment ?? "");
-  const [ratingSaved, setRatingSaved] = react.useState(!!detail.rating);
+  const [ratingSaved, setRatingSaved] = react.useState(Boolean(detail.rating));
   const [error, setError] = react.useState("");
-  const fileRef = react.useRef(null);
+  const {
+    attachments,
+    uploading,
+    uploadError,
+    fileInputRef,
+    uploadFiles,
+    removeAttachment,
+    clearAttachments,
+    clearError: clearUploadError
+  } = useAttachmentUpload((file) => client.withSession((tok) => client.uploadAttachment(file, tok)));
   react.useEffect(() => {
     setScore(detail.rating?.score ?? 0);
     setComment(detail.rating?.comment ?? "");
-    setRatingSaved(!!detail.rating);
+    setRatingSaved(Boolean(detail.rating));
   }, [detail.number, detail.rating]);
-  async function uploadFiles(files) {
-    const list = Array.from(files);
-    if (list.length === 0) return;
-    setError("");
-    setUploading(true);
-    try {
-      const uploaded = await client.withSession(async (tok) => {
-        const out = [];
-        for (const f of list) out.push(await client.uploadAttachment(f, tok));
-        return out;
-      });
-      setAttachments((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  }
   async function sendReply(e) {
     e.preventDefault();
     if (!reply.trim() || sending || uploading) return;
     setError("");
+    clearUploadError();
     setSending(true);
     try {
       await client.withSession(
@@ -779,7 +798,7 @@ function RequestThreadView({
         )
       );
       setReply("");
-      setAttachments([]);
+      clearAttachments();
       await onReload();
     } catch (err) {
       setError(errorMessage(err));
@@ -819,6 +838,7 @@ function RequestThreadView({
     }
   }
   const canRate = detail.state === "solved" || detail.state === "closed";
+  const displayError = error || uploadError;
   return /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-stack", children: [
     /* @__PURE__ */ jsxRuntime.jsxs("button", { type: "button", className: "dsw-back", onClick: onBack, children: [
       /* @__PURE__ */ jsxRuntime.jsx(ArrowLeftIcon, { size: 14 }),
@@ -868,23 +888,20 @@ function RequestThreadView({
       /* @__PURE__ */ jsxRuntime.jsx(
         "input",
         {
-          ref: fileRef,
+          ref: fileInputRef,
           type: "file",
           multiple: true,
           accept: "image/*,.txt,.log,.json,.pdf,.csv",
           style: { display: "none" },
           onChange: (e) => {
-            if (e.target.files) void uploadFiles(e.target.files);
+            if (e.target.files) {
+              setError("");
+              void uploadFiles(e.target.files);
+            }
           }
         }
       ),
-      /* @__PURE__ */ jsxRuntime.jsx(
-        AttachmentChips,
-        {
-          items: attachments,
-          onRemove: (id) => setAttachments((prev) => prev.filter((a) => a.id !== id))
-        }
-      ),
+      /* @__PURE__ */ jsxRuntime.jsx(AttachmentChips, { items: attachments, onRemove: removeAttachment }),
       /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-actions", style: { justifyContent: "space-between" }, children: [
         /* @__PURE__ */ jsxRuntime.jsxs("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: [
           /* @__PURE__ */ jsxRuntime.jsxs(
@@ -893,7 +910,7 @@ function RequestThreadView({
               type: "button",
               className: "dsw-attach-btn",
               disabled: uploading,
-              onClick: () => fileRef.current?.click(),
+              onClick: () => fileInputRef.current?.click(),
               children: [
                 /* @__PURE__ */ jsxRuntime.jsx(PaperclipIcon, { size: 13 }),
                 uploading ? "Uploading\u2026" : "Attach"
@@ -970,7 +987,7 @@ function RequestThreadView({
         )
       ] })
     ] }),
-    error && /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-error", role: "alert", children: error })
+    displayError && /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-error", role: "alert", children: displayError })
   ] });
 }
 function SupportWidget({
@@ -991,59 +1008,92 @@ function SupportWidget({
   mobileRight,
   zIndex
 }) {
+  const hasSso = Boolean(getSsoToken);
+  const getSsoTokenRef = react.useRef(getSsoToken);
+  getSsoTokenRef.current = getSsoToken;
   const client = react.useMemo(
-    () => createSupportClient({ apiBase, portalSlug, getSsoToken, userKey }),
-    [apiBase, portalSlug, getSsoToken, userKey]
+    () => createSupportClient({
+      apiBase,
+      portalSlug,
+      getSsoToken: hasSso ? () => getSsoTokenRef.current ? getSsoTokenRef.current() : Promise.reject(new Error("Sign in to continue.")) : void 0,
+      userKey
+    }),
+    [apiBase, portalSlug, hasSso, userKey]
   );
   const [open, setOpen] = react.useState(false);
-  const [tab, setTab] = react.useState("report");
+  const [view, setView] = react.useState({ kind: "report" });
   const [portal, setPortal] = react.useState(null);
   const [viewer, setViewer] = react.useState(() => client.cachedSession()?.viewer ?? null);
   const [requests, setRequests] = react.useState([]);
-  const [selectedNumber, setSelectedNumber] = react.useState(null);
-  const [detail, setDetail] = react.useState(null);
   const [loadingList, setLoadingList] = react.useState(false);
-  const [loadingDetail, setLoadingDetail] = react.useState(false);
   const [initError, setInitError] = react.useState("");
   const [contextEntries, setContextEntries] = react.useState([]);
   const triggerRef = react.useRef(null);
-  const ensureAuth = react.useCallback(async () => {
-    if (portal?.access_mode === "open" && !getSsoToken) {
-      return client.cachedSession()?.session_token;
-    }
-    const sess = await client.ensureSession();
-    setViewer(sess.viewer);
-    return sess.session_token;
-  }, [client, getSsoToken, portal?.access_mode]);
+  const reqSeqRef = react.useRef(0);
+  const selectView = react.useCallback((next) => {
+    reqSeqRef.current += 1;
+    setView(next);
+  }, []);
+  const requiresSession = portal?.access_mode === "signed_in" || hasSso;
+  const runAuthed = react.useCallback(
+    async (fn) => {
+      if (requiresSession) {
+        const out = await client.withSession((tok) => fn(tok));
+        const latest = client.cachedSession()?.viewer;
+        if (latest) setViewer(latest);
+        return out;
+      }
+      return fn(client.cachedSession()?.session_token);
+    },
+    [client, requiresSession]
+  );
   const loadRequests = react.useCallback(async () => {
     setLoadingList(true);
     try {
-      const rows = await client.withSession((tok) => client.listRequests(tok));
+      const rows = await runAuthed((tok) => tok ? client.listRequests(tok) : Promise.resolve([]));
       setRequests(rows ?? []);
-    } catch {
+    } catch (err) {
+      if (requiresSession) setInitError(errorMessage(err));
     } finally {
       setLoadingList(false);
     }
-  }, [client]);
+  }, [client, requiresSession, runAuthed]);
   const openThread = react.useCallback(
     async (num) => {
-      setSelectedNumber(num);
-      setLoadingDetail(true);
-      setInitError("");
+      const seq = ++reqSeqRef.current;
+      setView(
+        (prev) => prev.kind === "thread" && prev.number === num && prev.status === "ready" ? prev : { kind: "thread", number: num, status: "loading" }
+      );
       try {
         const d = await client.withSession((tok) => client.getRequest(num, tok));
-        setDetail(d);
+        if (seq !== reqSeqRef.current) return;
+        const latest = client.cachedSession()?.viewer;
+        if (latest) setViewer(latest);
+        setView({ kind: "thread", number: num, status: "ready", detail: d });
       } catch (err) {
-        setInitError(errorMessage(err));
-      } finally {
-        setLoadingDetail(false);
+        if (seq !== reqSeqRef.current) return;
+        setView({ kind: "thread", number: num, status: "error", message: errorMessage(err) });
       }
     },
     [client]
   );
   react.useEffect(() => {
-    if (!open) return;
+    setPortal(null);
+    setViewer(client.cachedSession()?.viewer ?? null);
+    setRequests([]);
+    selectView({ kind: "report" });
+    setInitError("");
+    setLoadingList(false);
+  }, [client, selectView]);
+  react.useEffect(() => {
+    if (!open) {
+      reqSeqRef.current += 1;
+      return;
+    }
     setContextEntries(formatContextEntries(getContext?.()));
+  }, [open, getContext]);
+  react.useEffect(() => {
+    if (!open) return;
     let active = true;
     setInitError("");
     void (async () => {
@@ -1053,12 +1103,12 @@ function SupportWidget({
         if (!active) return;
         setPortal(info);
         if (info.viewer) setViewer(info.viewer);
-        if (info.access_mode === "signed_in" || getSsoToken) {
-          const sess = await client.ensureSession();
+        if (info.access_mode === "signed_in" || hasSso) {
+          const rows = await client.withSession((tok) => client.listRequests(tok));
           if (!active) return;
-          setViewer(sess.viewer);
-          const rows = await client.listRequests(sess.session_token).catch(() => []);
-          if (active) setRequests(rows ?? []);
+          const latest = client.cachedSession()?.viewer;
+          if (latest) setViewer(latest);
+          setRequests(rows ?? []);
         } else if (cachedTok) {
           const rows = await client.listRequests(cachedTok).catch(() => []);
           if (active) setRequests(rows ?? []);
@@ -1070,7 +1120,7 @@ function SupportWidget({
     return () => {
       active = false;
     };
-  }, [open, client, getContext, getSsoToken]);
+  }, [open, client, hasSso]);
   react.useEffect(() => {
     if (!open) return;
     const onKey = (e) => {
@@ -1094,6 +1144,7 @@ function SupportWidget({
     ...zIndex !== void 0 ? { "--dsw-z": String(zIndex) } : {}
   };
   const signedInSubtitle = viewer ? `${viewer.name ? `${viewer.name} \xB7 ` : ""}${viewer.email}` : user?.email ?? "";
+  const activeTab = view.kind === "report" ? "report" : "requests";
   return /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-root", style: rootStyle, children: [
     open && /* @__PURE__ */ jsxRuntime.jsxs(jsxRuntime.Fragment, { children: [
       /* @__PURE__ */ jsxRuntime.jsx(
@@ -1146,8 +1197,8 @@ function SupportWidget({
               type: "button",
               role: "tab",
               className: "dsw-tab",
-              "aria-selected": tab === "report",
-              onClick: () => setTab("report"),
+              "aria-selected": activeTab === "report",
+              onClick: () => selectView({ kind: "report" }),
               children: "Report an issue"
             }
           ),
@@ -1157,11 +1208,9 @@ function SupportWidget({
               type: "button",
               role: "tab",
               className: "dsw-tab",
-              "aria-selected": tab === "requests",
+              "aria-selected": activeTab === "requests",
               onClick: () => {
-                setTab("requests");
-                setSelectedNumber(null);
-                setDetail(null);
+                selectView({ kind: "list" });
                 void loadRequests();
               },
               children: [
@@ -1173,8 +1222,8 @@ function SupportWidget({
         ] }),
         /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-body", children: [
           initError && /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-error", role: "alert", style: { marginBottom: 12 }, children: initError }),
-          tab === "report" && /* @__PURE__ */ jsxRuntime.jsx(
-            ReportTab,
+          view.kind === "report" && /* @__PURE__ */ jsxRuntime.jsx(
+            ReportView,
             {
               client,
               portal,
@@ -1183,41 +1232,56 @@ function SupportWidget({
               user,
               contextEntries,
               contextNote,
-              ensureAuth,
+              runAuthed,
               onSubmitted: () => {
                 void loadRequests();
               },
               onViewRequest: (num) => {
-                setTab("requests");
                 void openThread(num);
               }
-            }
+            },
+            `${portalSlug}:${userKey ?? "anon"}`
           ),
-          tab === "requests" && selectedNumber !== null && (loadingDetail && !detail ? /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-empty", children: /* @__PURE__ */ jsxRuntime.jsxs("p", { children: [
+          view.kind === "thread" && view.status === "loading" && /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-empty", children: /* @__PURE__ */ jsxRuntime.jsxs("p", { children: [
             "Loading request #",
-            selectedNumber,
+            view.number,
             "\u2026"
-          ] }) }) : detail ? /* @__PURE__ */ jsxRuntime.jsx(
-            RequestThreadView,
+          ] }) }),
+          view.kind === "thread" && view.status === "error" && /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-stack", children: [
+            /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-error", role: "alert", children: view.message }),
+            /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-actions", style: { justifyContent: "flex-start" }, children: /* @__PURE__ */ jsxRuntime.jsx(
+              "button",
+              {
+                type: "button",
+                className: "dsw-btn dsw-btn--sm",
+                onClick: () => {
+                  selectView({ kind: "list" });
+                  void loadRequests();
+                },
+                children: "All requests"
+              }
+            ) })
+          ] }),
+          view.kind === "thread" && view.status === "ready" && /* @__PURE__ */ jsxRuntime.jsx(
+            ThreadView,
             {
               client,
-              detail,
+              detail: view.detail,
               onBack: () => {
-                setSelectedNumber(null);
-                setDetail(null);
+                selectView({ kind: "list" });
                 void loadRequests();
               },
-              onReload: () => openThread(detail.number)
+              onReload: () => openThread(view.detail.number)
             }
-          ) : null),
-          tab === "requests" && selectedNumber === null && (loadingList && requests.length === 0 ? /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-empty", children: /* @__PURE__ */ jsxRuntime.jsx("p", { children: "Loading your requests\u2026" }) }) : requests.length === 0 ? /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-empty", children: [
+          ),
+          view.kind === "list" && (loadingList && requests.length === 0 ? /* @__PURE__ */ jsxRuntime.jsx("div", { className: "dsw-empty", children: /* @__PURE__ */ jsxRuntime.jsx("p", { children: "Loading your requests\u2026" }) }) : requests.length === 0 ? /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-empty", children: [
             /* @__PURE__ */ jsxRuntime.jsx("p", { children: "You haven't sent any support requests yet." }),
             /* @__PURE__ */ jsxRuntime.jsx(
               "button",
               {
                 type: "button",
                 className: "dsw-btn dsw-btn--sm",
-                onClick: () => setTab("report"),
+                onClick: () => selectView({ kind: "report" }),
                 children: "Report an issue"
               }
             )

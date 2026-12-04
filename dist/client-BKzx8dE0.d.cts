@@ -108,13 +108,11 @@ interface SupportSSOSession {
 interface SupportClientOptions {
     /** Base URL of prethm-api, e.g. https://api.dispralabs.com */
     apiBase: string;
-    /** Support portal slug, e.g. dispra */
     portalSlug: string;
     /** Callback returning a short-lived ES256/RS256 SSO JWT for signed_in portals. */
     getSsoToken?: () => Promise<string>;
     /** Stable identifier of the signed-in user so cached sessions never cross users. */
     userKey?: string;
-    /** Custom fetch implementation for tests or SSR shims. */
     fetcher?: typeof fetch;
 }
 type SupportContextMap = Record<string, string | number | boolean | null | undefined>;
