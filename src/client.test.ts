@@ -117,20 +117,22 @@ describe("createSupportClient", () => {
     expect(client.cachedSession()?.session_token).toBe("fresh_sess");
   });
 
-  it("uploads attachment via presign, PUT with omit credentials, and confirm", async () => {
-    const calls: Array<{ url: string; method?: string; credentials?: RequestCredentials }> = [];
+  it("uploads attachment via API upload route with omit credentials", async () => {
+    const calls: Array<{ url: string; method?: string; credentials?: RequestCredentials; headers?: Record<string, string> }> = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      calls.push({ url, method: init?.method, credentials: init?.credentials });
+      calls.push({
+        url,
+        method: init?.method,
+        credentials: init?.credentials,
+        headers: (init?.headers ?? {}) as Record<string, string>,
+      });
       if (url.endsWith("/attachments")) {
         return jsonResponse(201, {
           data: { attachment_id: "att_1", upload_url: "https://r2.example.test/upload/att_1" },
         });
       }
-      if (url === "https://r2.example.test/upload/att_1") {
-        return new Response(null, { status: 200 });
-      }
-      if (url.endsWith("/attachments/att_1/confirm")) {
+      if (url.endsWith("/attachments/att_1/upload")) {
         return new Response(null, { status: 204 });
       }
       throw new Error(`unexpected URL ${url}`);
@@ -145,11 +147,15 @@ describe("createSupportClient", () => {
     const file = new File(["pngbytes"], "shot.png", { type: "image/png" });
     const att = await client.uploadAttachment(file, "sess_1");
     expect(att).toEqual({ id: "att_1", filename: "shot.png", content_type: "image/png", size: 8 });
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(2);
     expect(calls[1]).toEqual({
-      url: "https://r2.example.test/upload/att_1",
-      method: "PUT",
+      url: "https://api.example.test/v1/support/public/dispra/attachments/att_1/upload",
+      method: "POST",
       credentials: "omit",
+      headers: {
+        "Content-Type": "image/png",
+        "X-Support-Token": "sess_1",
+      },
     });
   });
 

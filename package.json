@@ -1,6 +1,6 @@
 {
   "name": "@prethm/support-widget",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Reusable Customer Support widget and framework-agnostic public portal client for Dispra Labs.",
   "license": "MIT",
   "private": false,

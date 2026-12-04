@@ -244,34 +244,40 @@ export function createSupportClient(opts: SupportClientOptions): SupportClient {
         body: { score, comment: comment.trim() || undefined },
       }),
     uploadAttachment: async (file: File, token?: string): Promise<SupportAttachment> => {
+      const filename = file.name || "attachment.png";
       const contentType = file.type || "application/octet-stream";
       const slot = await request<{ attachment_id: string; upload_url: string }>("/attachments", {
         method: "POST",
         token,
-        body: { filename: file.name || "attachment.png", content_type: contentType, size: file.size },
+        body: { filename, content_type: contentType, size: file.size },
       });
-      let putRes: Response;
+      const headers: Record<string, string> = { "Content-Type": contentType };
+      if (token) headers["X-Support-Token"] = token;
+      let upRes: Response;
       try {
-        putRes = await doFetch(slot.upload_url, {
-          method: "PUT",
+        upRes = await doFetch(`${basePath}/attachments/${encodeURIComponent(slot.attachment_id)}/upload`, {
+          method: "POST",
           credentials: "omit",
-          headers: file.type ? { "Content-Type": file.type } : undefined,
+          headers,
           body: file,
         });
       } catch {
         throw new Error("Could not upload that file. Check your connection and try again.");
       }
-      if (!putRes.ok) {
-        throw new Error("Could not upload that file.");
+      if (!upRes.ok) {
+        const payload = (await upRes.json().catch(() => ({}))) as {
+          error?: { code?: string; message?: string; details?: Record<string, unknown> };
+        };
+        throw new SupportApiError(
+          upRes.status,
+          payload.error?.code ?? "upload_failed",
+          payload.error?.message ?? "Could not upload that file.",
+          payload.error?.details,
+        );
       }
-      await request<void>(`/attachments/${slot.attachment_id}/confirm`, {
-        method: "POST",
-        token,
-        body: { size: file.size },
-      });
       return {
         id: slot.attachment_id,
-        filename: file.name || "attachment.png",
+        filename,
         content_type: contentType,
         size: file.size,
       };

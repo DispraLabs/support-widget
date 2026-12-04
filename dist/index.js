@@ -1,5 +1,5 @@
-import { createSupportClient } from './chunk-UHPZCQ2Z.js';
-export { SupportApiError, createSupportClient } from './chunk-UHPZCQ2Z.js';
+import { createSupportClient } from './chunk-HVZ5O3PE.js';
+export { SupportApiError, createSupportClient } from './chunk-HVZ5O3PE.js';
 import { useRef, useMemo, useState, useCallback, useEffect } from 'react';
 import { jsxs, jsx, Fragment } from 'react/jsx-runtime';
 

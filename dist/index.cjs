@@ -180,34 +180,38 @@ function createSupportClient(opts) {
       body: { score, comment: comment.trim() || void 0 }
     }),
     uploadAttachment: async (file, token) => {
+      const filename = file.name || "attachment.png";
       const contentType = file.type || "application/octet-stream";
       const slot = await request("/attachments", {
         method: "POST",
         token,
-        body: { filename: file.name || "attachment.png", content_type: contentType, size: file.size }
+        body: { filename, content_type: contentType, size: file.size }
       });
-      let putRes;
+      const headers = { "Content-Type": contentType };
+      if (token) headers["X-Support-Token"] = token;
+      let upRes;
       try {
-        putRes = await doFetch(slot.upload_url, {
-          method: "PUT",
+        upRes = await doFetch(`${basePath}/attachments/${encodeURIComponent(slot.attachment_id)}/upload`, {
+          method: "POST",
           credentials: "omit",
-          headers: file.type ? { "Content-Type": file.type } : void 0,
+          headers,
           body: file
         });
       } catch {
         throw new Error("Could not upload that file. Check your connection and try again.");
       }
-      if (!putRes.ok) {
-        throw new Error("Could not upload that file.");
+      if (!upRes.ok) {
+        const payload = await upRes.json().catch(() => ({}));
+        throw new SupportApiError(
+          upRes.status,
+          payload.error?.code ?? "upload_failed",
+          payload.error?.message ?? "Could not upload that file.",
+          payload.error?.details
+        );
       }
-      await request(`/attachments/${slot.attachment_id}/confirm`, {
-        method: "POST",
-        token,
-        body: { size: file.size }
-      });
       return {
         id: slot.attachment_id,
-        filename: file.name || "attachment.png",
+        filename,
         content_type: contentType,
         size: file.size
       };
