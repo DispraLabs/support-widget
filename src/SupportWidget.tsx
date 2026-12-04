@@ -1,10 +1,29 @@
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createSupportClient } from "./client";
 import { errorMessage, formatContextEntries, formatRelative, pillClass } from "./format";
 import { CloseIcon, ExternalLinkIcon, LifebuoyIcon } from "./icons";
 import { ReportView } from "./ReportView";
 import { ThreadView } from "./ThreadView";
-import type { PortalInfo, PortalViewer, RequestDetail, RequestRow, SupportWidgetProps } from "./types";
+import type { PortalInfo, PortalViewer, RequestDetail, RequestRow, SupportContextMap } from "./types";
+
+export interface SupportWidgetProps {
+  apiBase: string;
+  portalSlug: string;
+  getSsoToken?: () => Promise<string>;
+  userKey?: string;
+  user?: { email: string; name?: string };
+  getContext?: () => SupportContextMap;
+  contextNote?: string;
+  defaultTopic?: string;
+  portalUrl?: string;
+  label?: string;
+  triggerIcon?: ReactNode;
+  bottom?: string;
+  right?: string;
+  mobileBottom?: string;
+  mobileRight?: string;
+  zIndex?: number;
+}
 
 type PanelView =
   | { kind: "report" }
@@ -65,6 +84,7 @@ export function SupportWidget({
   const [contextEntries, setContextEntries] = useState<Array<[string, string]>>([]);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const reqSeqRef = useRef(0);
+  const ticketTokensRef = useRef<Record<number, string>>({});
 
   const selectView = useCallback((next: PanelView) => {
     reqSeqRef.current += 1;
@@ -86,6 +106,21 @@ export function SupportWidget({
     [client, requiresSession],
   );
 
+  const runForTicket = useCallback(
+    async <T,>(num: number, fn: (token: string) => Promise<T>): Promise<T> => {
+      if (requiresSession) {
+        const out = await client.withSession(fn);
+        const latest = client.cachedSession()?.viewer;
+        if (latest) setViewer(latest);
+        return out;
+      }
+      const tok = ticketTokensRef.current[num] ?? client.cachedSession()?.session_token;
+      if (tok) return fn(tok);
+      return client.withSession(fn);
+    },
+    [client, requiresSession],
+  );
+
   const loadRequests = useCallback(async () => {
     setLoadingList(true);
     try {
@@ -99,7 +134,8 @@ export function SupportWidget({
   }, [client, requiresSession, runAuthed]);
 
   const openThread = useCallback(
-    async (num: number) => {
+    async (num: number, ticketToken?: string) => {
+      if (ticketToken) ticketTokensRef.current[num] = ticketToken;
       const seq = ++reqSeqRef.current;
       setView((prev) =>
         prev.kind === "thread" && prev.number === num && prev.status === "ready"
@@ -107,20 +143,19 @@ export function SupportWidget({
           : { kind: "thread", number: num, status: "loading" },
       );
       try {
-        const d = await client.withSession((tok) => client.getRequest(num, tok));
+        const d = await runForTicket(num, (tok) => client.getRequest(num, tok));
         if (seq !== reqSeqRef.current) return;
-        const latest = client.cachedSession()?.viewer;
-        if (latest) setViewer(latest);
         setView({ kind: "thread", number: num, status: "ready", detail: d });
       } catch (err) {
         if (seq !== reqSeqRef.current) return;
         setView({ kind: "thread", number: num, status: "error", message: errorMessage(err) });
       }
     },
-    [client],
+    [client, runForTicket],
   );
 
   useEffect(() => {
+    ticketTokensRef.current = {};
     setPortal(null);
     setViewer(client.cachedSession()?.viewer ?? null);
     setRequests([]);
@@ -283,11 +318,14 @@ export function SupportWidget({
                   contextEntries={contextEntries}
                   contextNote={contextNote}
                   runAuthed={runAuthed}
-                  onSubmitted={() => {
+                  onSubmitted={(created) => {
+                    if (created.ticket_token) {
+                      ticketTokensRef.current[created.number] = created.ticket_token;
+                    }
                     void loadRequests();
                   }}
-                  onViewRequest={(num) => {
-                    void openThread(num);
+                  onViewRequest={(created) => {
+                    void openThread(created.number, created.ticket_token);
                   }}
                 />
               )}
@@ -322,6 +360,7 @@ export function SupportWidget({
                 <ThreadView
                   client={client}
                   detail={view.detail}
+                  runAuthed={(fn) => runForTicket(view.detail.number, fn)}
                   onBack={() => {
                     selectView({ kind: "list" });
                     void loadRequests();

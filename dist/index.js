@@ -1,9 +1,10 @@
-import { createSupportClient } from './chunk-HVZ5O3PE.js';
-export { SupportApiError, createSupportClient } from './chunk-HVZ5O3PE.js';
+import { createSupportClient } from './chunk-TFJ22TLL.js';
+export { SupportApiError, createSupportClient } from './chunk-TFJ22TLL.js';
 import { useRef, useMemo, useState, useCallback, useEffect } from 'react';
 import { jsxs, jsx, Fragment } from 'react/jsx-runtime';
 
 // src/format.ts
+var ATTACHMENT_ACCEPT = "image/*,.txt,.log,.json,.pdf,.csv";
 var DEFAULT_IMPACT_OPTIONS = [
   { code: "blocked", label: "I can't work at all" },
   { code: "major", label: "It's badly affecting my work" },
@@ -235,6 +236,7 @@ function ReportView({
   const [description, setDescription] = useState("");
   const [impact, setImpact] = useState("minor");
   const [topic, setTopic] = useState(() => pickInitialTopic(forms, defaultTopic));
+  const topicInitializedRef = useRef(forms.length > 0);
   const [fields, setFields] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -252,10 +254,11 @@ function ReportView({
     clearError: clearUploadError
   } = useAttachmentUpload((file) => runAuthed((tok) => client.uploadAttachment(file, tok)));
   useEffect(() => {
-    if (forms.length > 0 && !forms.some((f) => f.topic === topic)) {
+    if (forms.length > 0 && !topicInitializedRef.current) {
+      topicInitializedRef.current = true;
       setTopic(pickInitialTopic(forms, defaultTopic));
     }
-  }, [forms, topic, defaultTopic]);
+  }, [forms, defaultTopic]);
   useEffect(() => {
     const q = subject.trim();
     if (q.length < 3 || !portal) {
@@ -342,7 +345,7 @@ function ReportView({
           {
             type: "button",
             className: "dsw-btn dsw-btn--primary",
-            onClick: () => onViewRequest(created.number),
+            onClick: () => onViewRequest(created),
             children: "View request"
           }
         )
@@ -456,14 +459,17 @@ function ReportView({
       ] }),
       forms.length > 0 && /* @__PURE__ */ jsxs("div", { className: "dsw-field", children: [
         /* @__PURE__ */ jsx("label", { className: "dsw-label", htmlFor: "dsw-topic", children: "Topic" }),
-        /* @__PURE__ */ jsx(
+        /* @__PURE__ */ jsxs(
           "select",
           {
             id: "dsw-topic",
             className: "dsw-select",
             value: topic,
             onChange: (e) => setTopic(e.target.value),
-            children: forms.map((f) => /* @__PURE__ */ jsx("option", { value: f.topic, children: f.topic }, f.topic))
+            children: [
+              forms.map((f) => /* @__PURE__ */ jsx("option", { value: f.topic, children: f.topic }, f.topic)),
+              /* @__PURE__ */ jsx("option", { value: "", children: "Other (optional)" })
+            ]
           }
         )
       ] })
@@ -484,7 +490,7 @@ function ReportView({
           ref: fileInputRef,
           type: "file",
           multiple: true,
-          accept: "image/*,.txt,.log,.json,.pdf,.csv",
+          accept: ATTACHMENT_ACCEPT,
           style: { display: "none" },
           onChange: (e) => {
             if (e.target.files) {
@@ -539,6 +545,7 @@ function ReportView({
 function ThreadView({
   client,
   detail,
+  runAuthed,
   onBack,
   onReload
 }) {
@@ -558,7 +565,7 @@ function ThreadView({
     removeAttachment,
     clearAttachments,
     clearError: clearUploadError
-  } = useAttachmentUpload((file) => client.withSession((tok) => client.uploadAttachment(file, tok)));
+  } = useAttachmentUpload((file) => runAuthed((tok) => client.uploadAttachment(file, tok)));
   useEffect(() => {
     setScore(detail.rating?.score ?? 0);
     setComment(detail.rating?.comment ?? "");
@@ -571,7 +578,7 @@ function ThreadView({
     clearUploadError();
     setSending(true);
     try {
-      await client.withSession(
+      await runAuthed(
         (tok) => client.sendMessage(
           detail.number,
           {
@@ -594,7 +601,7 @@ function ThreadView({
     setError("");
     setActing(true);
     try {
-      await client.withSession(fn);
+      await runAuthed(fn);
       await onReload();
     } catch (err) {
       setError(errorMessage(err));
@@ -606,7 +613,7 @@ function ThreadView({
     setScore(nextScore);
     setError("");
     try {
-      await client.withSession((tok) => client.rateRequest(detail.number, nextScore, comment, tok));
+      await runAuthed((tok) => client.rateRequest(detail.number, nextScore, comment, tok));
       setRatingSaved(true);
       await onReload();
     } catch (err) {
@@ -615,7 +622,7 @@ function ThreadView({
   }
   async function downloadAttachment(aid) {
     try {
-      const url = await client.withSession((tok) => client.attachmentDownloadUrl(detail.number, aid, tok));
+      const url = await runAuthed((tok) => client.attachmentDownloadUrl(detail.number, aid, tok));
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (err) {
       setError(errorMessage(err));
@@ -675,7 +682,7 @@ function ThreadView({
           ref: fileInputRef,
           type: "file",
           multiple: true,
-          accept: "image/*,.txt,.log,.json,.pdf,.csv",
+          accept: ATTACHMENT_ACCEPT,
           style: { display: "none" },
           onChange: (e) => {
             if (e.target.files) {
@@ -814,6 +821,7 @@ function SupportWidget({
   const [contextEntries, setContextEntries] = useState([]);
   const triggerRef = useRef(null);
   const reqSeqRef = useRef(0);
+  const ticketTokensRef = useRef({});
   const selectView = useCallback((next) => {
     reqSeqRef.current += 1;
     setView(next);
@@ -831,6 +839,20 @@ function SupportWidget({
     },
     [client, requiresSession]
   );
+  const runForTicket = useCallback(
+    async (num, fn) => {
+      if (requiresSession) {
+        const out = await client.withSession(fn);
+        const latest = client.cachedSession()?.viewer;
+        if (latest) setViewer(latest);
+        return out;
+      }
+      const tok = ticketTokensRef.current[num] ?? client.cachedSession()?.session_token;
+      if (tok) return fn(tok);
+      return client.withSession(fn);
+    },
+    [client, requiresSession]
+  );
   const loadRequests = useCallback(async () => {
     setLoadingList(true);
     try {
@@ -843,25 +865,25 @@ function SupportWidget({
     }
   }, [client, requiresSession, runAuthed]);
   const openThread = useCallback(
-    async (num) => {
+    async (num, ticketToken) => {
+      if (ticketToken) ticketTokensRef.current[num] = ticketToken;
       const seq = ++reqSeqRef.current;
       setView(
         (prev) => prev.kind === "thread" && prev.number === num && prev.status === "ready" ? prev : { kind: "thread", number: num, status: "loading" }
       );
       try {
-        const d = await client.withSession((tok) => client.getRequest(num, tok));
+        const d = await runForTicket(num, (tok) => client.getRequest(num, tok));
         if (seq !== reqSeqRef.current) return;
-        const latest = client.cachedSession()?.viewer;
-        if (latest) setViewer(latest);
         setView({ kind: "thread", number: num, status: "ready", detail: d });
       } catch (err) {
         if (seq !== reqSeqRef.current) return;
         setView({ kind: "thread", number: num, status: "error", message: errorMessage(err) });
       }
     },
-    [client]
+    [client, runForTicket]
   );
   useEffect(() => {
+    ticketTokensRef.current = {};
     setPortal(null);
     setViewer(client.cachedSession()?.viewer ?? null);
     setRequests([]);
@@ -1017,11 +1039,14 @@ function SupportWidget({
               contextEntries,
               contextNote,
               runAuthed,
-              onSubmitted: () => {
+              onSubmitted: (created) => {
+                if (created.ticket_token) {
+                  ticketTokensRef.current[created.number] = created.ticket_token;
+                }
                 void loadRequests();
               },
-              onViewRequest: (num) => {
-                void openThread(num);
+              onViewRequest: (created) => {
+                void openThread(created.number, created.ticket_token);
               }
             },
             `${portalSlug}:${userKey ?? "anon"}`
@@ -1051,6 +1076,7 @@ function SupportWidget({
             {
               client,
               detail: view.detail,
+              runAuthed: (fn) => runForTicket(view.detail.number, fn),
               onBack: () => {
                 selectView({ kind: "list" });
                 void loadRequests();

@@ -176,4 +176,35 @@ describe("createSupportClient", () => {
       SupportApiError,
     );
   });
+
+  it("infers text/plain for .log attachments when browser leaves file.type empty", async () => {
+    const seenContentTypes: string[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/attachments")) {
+        const body = JSON.parse(String(init?.body)) as { content_type: string };
+        seenContentTypes.push(body.content_type);
+        return jsonResponse(201, {
+          data: { attachment_id: "att_log", upload_url: "https://r2.example.test/upload/att_log" },
+        });
+      }
+      if (url.endsWith("/attachments/att_log/upload")) {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        seenContentTypes.push(headers["Content-Type"]);
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const client = createSupportClient({
+      apiBase: "https://api.example.test",
+      portalSlug: "dispra",
+      fetcher: fetcher as unknown as typeof fetch,
+    });
+
+    const logFile = new File(["error line"], "service.log", { type: "" });
+    const att = await client.uploadAttachment(logFile);
+    expect(att.content_type).toBe("text/plain");
+    expect(seenContentTypes).toEqual(["text/plain", "text/plain"]);
+  });
 });

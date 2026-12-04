@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 export interface PortalField {
   id?: string;
   key: string;
@@ -124,22 +122,3 @@ export interface SupportClientOptions {
 }
 
 export type SupportContextMap = Record<string, string | number | boolean | null | undefined>;
-
-export interface SupportWidgetProps {
-  apiBase: string;
-  portalSlug: string;
-  getSsoToken?: () => Promise<string>;
-  userKey?: string;
-  user?: { email: string; name?: string };
-  getContext?: () => SupportContextMap;
-  contextNote?: string;
-  defaultTopic?: string;
-  portalUrl?: string;
-  label?: string;
-  triggerIcon?: ReactNode;
-  bottom?: string;
-  right?: string;
-  mobileBottom?: string;
-  mobileRight?: string;
-  zIndex?: number;
-}

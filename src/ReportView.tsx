@@ -1,7 +1,8 @@
-import { type ChangeEvent, type ClipboardEvent, type FormEvent, useEffect, useMemo, useState } from "react";
+import { type ChangeEvent, type ClipboardEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { SupportClient } from "./client";
 import {
   appendContext,
+  ATTACHMENT_ACCEPT,
   DEFAULT_IMPACT_OPTIONS,
   errorMessage,
   formatReplyWindow,
@@ -94,7 +95,7 @@ export interface ReportViewProps {
   contextNote: string;
   runAuthed: <T>(fn: (token?: string) => Promise<T>) => Promise<T>;
   onSubmitted: (created: CreatedRequest) => void;
-  onViewRequest: (number: number) => void;
+  onViewRequest: (created: CreatedRequest) => void;
 }
 
 export function ReportView({
@@ -119,6 +120,7 @@ export function ReportView({
   const [description, setDescription] = useState("");
   const [impact, setImpact] = useState("minor");
   const [topic, setTopic] = useState(() => pickInitialTopic(forms, defaultTopic));
+  const topicInitializedRef = useRef(forms.length > 0);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -138,10 +140,11 @@ export function ReportView({
   } = useAttachmentUpload((file) => runAuthed((tok) => client.uploadAttachment(file, tok)));
 
   useEffect(() => {
-    if (forms.length > 0 && !forms.some((f) => f.topic === topic)) {
+    if (forms.length > 0 && !topicInitializedRef.current) {
+      topicInitializedRef.current = true;
       setTopic(pickInitialTopic(forms, defaultTopic));
     }
-  }, [forms, topic, defaultTopic]);
+  }, [forms, defaultTopic]);
 
   useEffect(() => {
     const q = subject.trim();
@@ -234,7 +237,7 @@ export function ReportView({
           <button
             type="button"
             className="dsw-btn dsw-btn--primary"
-            onClick={() => onViewRequest(created.number)}
+            onClick={() => onViewRequest(created)}
           >
             View request
           </button>
@@ -370,6 +373,7 @@ export function ReportView({
                   {f.topic}
                 </option>
               ))}
+              <option value="">Other (optional)</option>
             </select>
           </div>
         )}
@@ -389,7 +393,7 @@ export function ReportView({
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/*,.txt,.log,.json,.pdf,.csv"
+          accept={ATTACHMENT_ACCEPT}
           style={{ display: "none" }}
           onChange={(e: ChangeEvent<HTMLInputElement>) => {
             if (e.target.files) {

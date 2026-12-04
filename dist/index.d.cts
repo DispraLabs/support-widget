@@ -1,8 +1,29 @@
 import * as react from 'react';
-import { SVGProps } from 'react';
-import { S as SupportWidgetProps } from './client-BKzx8dE0.cjs';
-export { C as CreatedRequest, a as CustomerState, D as DocSuggestion, I as ImpactOption, N as NewRequestInput, P as PortalDocRef, b as PortalField, c as PortalForm, d as PortalInfo, e as PortalViewer, R as RequestDetail, f as RequestRow, g as SupportApiError, h as SupportAttachment, i as SupportClient, j as SupportClientOptions, k as SupportContextMap, l as SupportMessage, m as SupportSSOSession, n as createSupportClient } from './client-BKzx8dE0.cjs';
+import { ReactNode, SVGProps } from 'react';
+import { S as SupportContextMap } from './client-B1lI3_ad.cjs';
+export { C as CreatedRequest, a as CustomerState, D as DocSuggestion, I as ImpactOption, N as NewRequestInput, P as PortalDocRef, b as PortalField, c as PortalForm, d as PortalInfo, e as PortalViewer, R as RequestDetail, f as RequestRow, g as SupportApiError, h as SupportAttachment, i as SupportClient, j as SupportClientOptions, k as SupportMessage, l as SupportSSOSession, m as createSupportClient } from './client-B1lI3_ad.cjs';
 
+interface SupportWidgetProps {
+    apiBase: string;
+    portalSlug: string;
+    getSsoToken?: () => Promise<string>;
+    userKey?: string;
+    user?: {
+        email: string;
+        name?: string;
+    };
+    getContext?: () => SupportContextMap;
+    contextNote?: string;
+    defaultTopic?: string;
+    portalUrl?: string;
+    label?: string;
+    triggerIcon?: ReactNode;
+    bottom?: string;
+    right?: string;
+    mobileBottom?: string;
+    mobileRight?: string;
+    zIndex?: number;
+}
 /**
  * Floating Customer Support trigger + popover (desktop) and bottom sheet (phone).
  * Connects directly to Dispra Customer Support's public portal endpoints via `signed_in` SSO or `open` mode.
@@ -14,4 +35,4 @@ type IconProps = SVGProps<SVGSVGElement> & {
 };
 declare function LifebuoyIcon({ size, ...props }: IconProps): react.JSX.Element;
 
-export { LifebuoyIcon, SupportWidget, SupportWidgetProps };
+export { LifebuoyIcon, SupportContextMap, SupportWidget, type SupportWidgetProps };

@@ -570,4 +570,84 @@ describe("SupportWidget", () => {
     await screen.findByText("Body from 102");
     expect(screen.queryByText("Stale body 101")).not.toBeInTheDocument();
   });
+
+  it("uses ticket_token on open portals for View request and thread replies without SSO", async () => {
+    let seenGetToken = "";
+    let seenReplyToken = "";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const token = ((init?.headers ?? {}) as Record<string, string>)["X-Support-Token"] ?? "";
+
+      if (method === "GET" && url.endsWith("/v1/support/public/open-help")) {
+        return json(200, {
+          name: "Open Help",
+          popular_docs: [],
+          forms: [],
+          impact_options: [],
+          first_reply_minutes: 0,
+          access_mode: "open",
+        });
+      }
+      if (method === "POST" && url.endsWith("/v1/support/public/open-help/requests")) {
+        return json(201, { number: 77, ticket_token: "tk_open_77" });
+      }
+      if (method === "GET" && url.endsWith("/v1/support/public/open-help/requests/77")) {
+        seenGetToken = token;
+        return json(200, {
+          number: 77,
+          subject: "Open portal question",
+          state: "new",
+          state_label: "New",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          can_reply: true,
+          can_solve: true,
+          can_reopen: false,
+          rating: null,
+          messages: [
+            {
+              id: "m1",
+              from: "you",
+              author_name: "Visitor",
+              body: "Hello from open portal",
+              created_at: new Date().toISOString(),
+              attachments: [],
+            },
+          ],
+        });
+      }
+      if (method === "POST" && url.endsWith("/v1/support/public/open-help/requests/77/messages")) {
+        seenReplyToken = token;
+        return json(201, {
+          id: "m2",
+          from: "you",
+          author_name: "Visitor",
+          body: "Extra details",
+          created_at: new Date().toISOString(),
+          attachments: [],
+        });
+      }
+      throw new Error(`Unhandled fetch: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    render(<SupportWidget apiBase="https://api.example.test" portalSlug="open-help" />);
+
+    await user.click(screen.getByRole("button", { name: "Support & feedback" }));
+    await user.type(screen.getByLabelText("Email"), "visitor@example.com");
+    await user.type(screen.getByLabelText("Subject"), "Open portal question");
+    await user.type(screen.getByLabelText("What happened?"), "Hello from open portal");
+    await user.click(screen.getByRole("button", { name: "Send report" }));
+
+    await screen.findByText("Request #77 received");
+    await user.click(screen.getByRole("button", { name: "View request" }));
+    await screen.findByText("Open portal question");
+    expect(seenGetToken).toBe("tk_open_77");
+
+    await user.type(screen.getByPlaceholderText("Write a reply…"), "Extra details");
+    await user.click(screen.getByRole("button", { name: "Reply" }));
+    await waitFor(() => expect(seenReplyToken).toBe("tk_open_77"));
+  });
 });

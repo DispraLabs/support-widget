@@ -1,5 +1,3 @@
-import { ReactNode } from 'react';
-
 interface PortalField {
     id?: string;
     key: string;
@@ -116,27 +114,6 @@ interface SupportClientOptions {
     fetcher?: typeof fetch;
 }
 type SupportContextMap = Record<string, string | number | boolean | null | undefined>;
-interface SupportWidgetProps {
-    apiBase: string;
-    portalSlug: string;
-    getSsoToken?: () => Promise<string>;
-    userKey?: string;
-    user?: {
-        email: string;
-        name?: string;
-    };
-    getContext?: () => SupportContextMap;
-    contextNote?: string;
-    defaultTopic?: string;
-    portalUrl?: string;
-    label?: string;
-    triggerIcon?: ReactNode;
-    bottom?: string;
-    right?: string;
-    mobileBottom?: string;
-    mobileRight?: string;
-    zIndex?: number;
-}
 
 declare class SupportApiError extends Error {
     status: number;
@@ -180,4 +157,4 @@ interface SupportClient {
  */
 declare function createSupportClient(opts: SupportClientOptions): SupportClient;
 
-export { type CreatedRequest as C, type DocSuggestion as D, type ImpactOption as I, type NewRequestInput as N, type PortalDocRef as P, type RequestDetail as R, type SupportWidgetProps as S, type CustomerState as a, type PortalField as b, type PortalForm as c, type PortalInfo as d, type PortalViewer as e, type RequestRow as f, SupportApiError as g, type SupportAttachment as h, type SupportClient as i, type SupportClientOptions as j, type SupportContextMap as k, type SupportMessage as l, type SupportSSOSession as m, createSupportClient as n };
+export { type CreatedRequest as C, type DocSuggestion as D, type ImpactOption as I, type NewRequestInput as N, type PortalDocRef as P, type RequestDetail as R, type SupportContextMap as S, type CustomerState as a, type PortalField as b, type PortalForm as c, type PortalInfo as d, type PortalViewer as e, type RequestRow as f, SupportApiError as g, type SupportAttachment as h, type SupportClient as i, type SupportClientOptions as j, type SupportMessage as k, type SupportSSOSession as l, createSupportClient as m };

@@ -5,7 +5,7 @@ Reusable Customer Support floating widget and framework-agnostic client for Disp
 ## Install
 
 ```sh
-npm install github:PrethmHQ/support-widget#v0.1.0
+npm install github:PrethmHQ/support-widget#v0.1.3
 ```
 
 ## Usage (React)

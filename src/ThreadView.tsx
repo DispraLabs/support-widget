@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import type { SupportClient } from "./client";
-import { errorMessage, formatRelative, pillClass } from "./format";
+import { ATTACHMENT_ACCEPT, errorMessage, formatRelative, pillClass } from "./format";
 import { ArrowLeftIcon, PaperclipIcon, StarIcon } from "./icons";
 import { AttachmentChips } from "./ReportView";
 import type { RequestDetail } from "./types";
@@ -9,11 +9,13 @@ import { useAttachmentUpload } from "./useAttachmentUpload";
 export function ThreadView({
   client,
   detail,
+  runAuthed,
   onBack,
   onReload,
 }: {
   client: SupportClient;
   detail: RequestDetail;
+  runAuthed: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
   onBack: () => void;
   onReload: () => Promise<void>;
 }) {
@@ -34,7 +36,7 @@ export function ThreadView({
     removeAttachment,
     clearAttachments,
     clearError: clearUploadError,
-  } = useAttachmentUpload((file) => client.withSession((tok) => client.uploadAttachment(file, tok)));
+  } = useAttachmentUpload((file) => runAuthed((tok) => client.uploadAttachment(file, tok)));
 
   useEffect(() => {
     setScore(detail.rating?.score ?? 0);
@@ -49,7 +51,7 @@ export function ThreadView({
     clearUploadError();
     setSending(true);
     try {
-      await client.withSession((tok) =>
+      await runAuthed((tok) =>
         client.sendMessage(
           detail.number,
           {
@@ -73,7 +75,7 @@ export function ThreadView({
     setError("");
     setActing(true);
     try {
-      await client.withSession(fn);
+      await runAuthed(fn);
       await onReload();
     } catch (err) {
       setError(errorMessage(err));
@@ -86,7 +88,7 @@ export function ThreadView({
     setScore(nextScore);
     setError("");
     try {
-      await client.withSession((tok) => client.rateRequest(detail.number, nextScore, comment, tok));
+      await runAuthed((tok) => client.rateRequest(detail.number, nextScore, comment, tok));
       setRatingSaved(true);
       await onReload();
     } catch (err) {
@@ -96,7 +98,7 @@ export function ThreadView({
 
   async function downloadAttachment(aid: string) {
     try {
-      const url = await client.withSession((tok) => client.attachmentDownloadUrl(detail.number, aid, tok));
+      const url = await runAuthed((tok) => client.attachmentDownloadUrl(detail.number, aid, tok));
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (err) {
       setError(errorMessage(err));
@@ -161,7 +163,7 @@ export function ThreadView({
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/*,.txt,.log,.json,.pdf,.csv"
+            accept={ATTACHMENT_ACCEPT}
             style={{ display: "none" }}
             onChange={(e) => {
               if (e.target.files) {

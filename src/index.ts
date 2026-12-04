@@ -1,4 +1,4 @@
-export { SupportWidget } from "./SupportWidget";
+export { SupportWidget, type SupportWidgetProps } from "./SupportWidget";
 export { createSupportClient, SupportApiError, type SupportClient } from "./client";
 export { LifebuoyIcon } from "./icons";
 export type {
@@ -19,5 +19,4 @@ export type {
   SupportContextMap,
   SupportMessage,
   SupportSSOSession,
-  SupportWidgetProps,
 } from "./types";

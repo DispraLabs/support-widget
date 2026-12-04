@@ -6,6 +6,29 @@ var jsxRuntime = require('react/jsx-runtime');
 // src/SupportWidget.tsx
 
 // src/client.ts
+var EXTENSION_MIME = {
+  csv: "text/csv",
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  json: "application/json",
+  log: "text/plain",
+  pdf: "application/pdf",
+  png: "image/png",
+  txt: "text/plain",
+  webp: "image/webp",
+  zip: "application/zip"
+};
+function resolveContentType(file, filename) {
+  const explicit = file.type?.trim();
+  if (explicit) return explicit;
+  const dot = filename.lastIndexOf(".");
+  if (dot >= 0) {
+    const ext = filename.slice(dot + 1).toLowerCase();
+    if (EXTENSION_MIME[ext]) return EXTENSION_MIME[ext];
+  }
+  return "application/octet-stream";
+}
 var SupportApiError = class extends Error {
   constructor(status, code, message, details) {
     super(message);
@@ -67,6 +90,18 @@ function createSupportClient(opts) {
     memorySession = stored;
     return stored;
   }
+  function errorFromPayload(status, payload, fallbackCode, fallbackMessage) {
+    return new SupportApiError(
+      status,
+      payload.error?.code ?? fallbackCode,
+      payload.error?.message ?? fallbackMessage,
+      payload.error?.details
+    );
+  }
+  async function parseApiError(res, fallbackCode, fallbackMessage) {
+    const payload = await res.json().catch(() => ({}));
+    return errorFromPayload(res.status, payload, fallbackCode, fallbackMessage);
+  }
   async function request(subpath, init = {}) {
     const headers = {};
     if (init.body !== void 0) {
@@ -87,12 +122,7 @@ function createSupportClient(opts) {
     }
     const payload = await res.json().catch(() => ({}));
     if (!res.ok || payload.error) {
-      throw new SupportApiError(
-        res.status,
-        payload.error?.code ?? "request_failed",
-        payload.error?.message ?? "Something went wrong. Please try again.",
-        payload.error?.details
-      );
+      throw errorFromPayload(res.status, payload, "request_failed", "Something went wrong. Please try again.");
     }
     return payload.data;
   }
@@ -181,7 +211,7 @@ function createSupportClient(opts) {
     }),
     uploadAttachment: async (file, token) => {
       const filename = file.name || "attachment.png";
-      const contentType = file.type || "application/octet-stream";
+      const contentType = resolveContentType(file, filename);
       const slot = await request("/attachments", {
         method: "POST",
         token,
@@ -201,13 +231,7 @@ function createSupportClient(opts) {
         throw new Error("Could not upload that file. Check your connection and try again.");
       }
       if (!upRes.ok) {
-        const payload = await upRes.json().catch(() => ({}));
-        throw new SupportApiError(
-          upRes.status,
-          payload.error?.code ?? "upload_failed",
-          payload.error?.message ?? "Could not upload that file.",
-          payload.error?.details
-        );
+        throw await parseApiError(upRes, "upload_failed", "Could not upload that file.");
       }
       return {
         id: slot.attachment_id,
@@ -224,6 +248,7 @@ function createSupportClient(opts) {
 }
 
 // src/format.ts
+var ATTACHMENT_ACCEPT = "image/*,.txt,.log,.json,.pdf,.csv";
 var DEFAULT_IMPACT_OPTIONS = [
   { code: "blocked", label: "I can't work at all" },
   { code: "major", label: "It's badly affecting my work" },
@@ -455,6 +480,7 @@ function ReportView({
   const [description, setDescription] = react.useState("");
   const [impact, setImpact] = react.useState("minor");
   const [topic, setTopic] = react.useState(() => pickInitialTopic(forms, defaultTopic));
+  const topicInitializedRef = react.useRef(forms.length > 0);
   const [fields, setFields] = react.useState({});
   const [submitting, setSubmitting] = react.useState(false);
   const [error, setError] = react.useState("");
@@ -472,10 +498,11 @@ function ReportView({
     clearError: clearUploadError
   } = useAttachmentUpload((file) => runAuthed((tok) => client.uploadAttachment(file, tok)));
   react.useEffect(() => {
-    if (forms.length > 0 && !forms.some((f) => f.topic === topic)) {
+    if (forms.length > 0 && !topicInitializedRef.current) {
+      topicInitializedRef.current = true;
       setTopic(pickInitialTopic(forms, defaultTopic));
     }
-  }, [forms, topic, defaultTopic]);
+  }, [forms, defaultTopic]);
   react.useEffect(() => {
     const q = subject.trim();
     if (q.length < 3 || !portal) {
@@ -562,7 +589,7 @@ function ReportView({
           {
             type: "button",
             className: "dsw-btn dsw-btn--primary",
-            onClick: () => onViewRequest(created.number),
+            onClick: () => onViewRequest(created),
             children: "View request"
           }
         )
@@ -676,14 +703,17 @@ function ReportView({
       ] }),
       forms.length > 0 && /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "dsw-field", children: [
         /* @__PURE__ */ jsxRuntime.jsx("label", { className: "dsw-label", htmlFor: "dsw-topic", children: "Topic" }),
-        /* @__PURE__ */ jsxRuntime.jsx(
+        /* @__PURE__ */ jsxRuntime.jsxs(
           "select",
           {
             id: "dsw-topic",
             className: "dsw-select",
             value: topic,
             onChange: (e) => setTopic(e.target.value),
-            children: forms.map((f) => /* @__PURE__ */ jsxRuntime.jsx("option", { value: f.topic, children: f.topic }, f.topic))
+            children: [
+              forms.map((f) => /* @__PURE__ */ jsxRuntime.jsx("option", { value: f.topic, children: f.topic }, f.topic)),
+              /* @__PURE__ */ jsxRuntime.jsx("option", { value: "", children: "Other (optional)" })
+            ]
           }
         )
       ] })
@@ -704,7 +734,7 @@ function ReportView({
           ref: fileInputRef,
           type: "file",
           multiple: true,
-          accept: "image/*,.txt,.log,.json,.pdf,.csv",
+          accept: ATTACHMENT_ACCEPT,
           style: { display: "none" },
           onChange: (e) => {
             if (e.target.files) {
@@ -759,6 +789,7 @@ function ReportView({
 function ThreadView({
   client,
   detail,
+  runAuthed,
   onBack,
   onReload
 }) {
@@ -778,7 +809,7 @@ function ThreadView({
     removeAttachment,
     clearAttachments,
     clearError: clearUploadError
-  } = useAttachmentUpload((file) => client.withSession((tok) => client.uploadAttachment(file, tok)));
+  } = useAttachmentUpload((file) => runAuthed((tok) => client.uploadAttachment(file, tok)));
   react.useEffect(() => {
     setScore(detail.rating?.score ?? 0);
     setComment(detail.rating?.comment ?? "");
@@ -791,7 +822,7 @@ function ThreadView({
     clearUploadError();
     setSending(true);
     try {
-      await client.withSession(
+      await runAuthed(
         (tok) => client.sendMessage(
           detail.number,
           {
@@ -814,7 +845,7 @@ function ThreadView({
     setError("");
     setActing(true);
     try {
-      await client.withSession(fn);
+      await runAuthed(fn);
       await onReload();
     } catch (err) {
       setError(errorMessage(err));
@@ -826,7 +857,7 @@ function ThreadView({
     setScore(nextScore);
     setError("");
     try {
-      await client.withSession((tok) => client.rateRequest(detail.number, nextScore, comment, tok));
+      await runAuthed((tok) => client.rateRequest(detail.number, nextScore, comment, tok));
       setRatingSaved(true);
       await onReload();
     } catch (err) {
@@ -835,7 +866,7 @@ function ThreadView({
   }
   async function downloadAttachment(aid) {
     try {
-      const url = await client.withSession((tok) => client.attachmentDownloadUrl(detail.number, aid, tok));
+      const url = await runAuthed((tok) => client.attachmentDownloadUrl(detail.number, aid, tok));
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (err) {
       setError(errorMessage(err));
@@ -895,7 +926,7 @@ function ThreadView({
           ref: fileInputRef,
           type: "file",
           multiple: true,
-          accept: "image/*,.txt,.log,.json,.pdf,.csv",
+          accept: ATTACHMENT_ACCEPT,
           style: { display: "none" },
           onChange: (e) => {
             if (e.target.files) {
@@ -1034,6 +1065,7 @@ function SupportWidget({
   const [contextEntries, setContextEntries] = react.useState([]);
   const triggerRef = react.useRef(null);
   const reqSeqRef = react.useRef(0);
+  const ticketTokensRef = react.useRef({});
   const selectView = react.useCallback((next) => {
     reqSeqRef.current += 1;
     setView(next);
@@ -1051,6 +1083,20 @@ function SupportWidget({
     },
     [client, requiresSession]
   );
+  const runForTicket = react.useCallback(
+    async (num, fn) => {
+      if (requiresSession) {
+        const out = await client.withSession(fn);
+        const latest = client.cachedSession()?.viewer;
+        if (latest) setViewer(latest);
+        return out;
+      }
+      const tok = ticketTokensRef.current[num] ?? client.cachedSession()?.session_token;
+      if (tok) return fn(tok);
+      return client.withSession(fn);
+    },
+    [client, requiresSession]
+  );
   const loadRequests = react.useCallback(async () => {
     setLoadingList(true);
     try {
@@ -1063,25 +1109,25 @@ function SupportWidget({
     }
   }, [client, requiresSession, runAuthed]);
   const openThread = react.useCallback(
-    async (num) => {
+    async (num, ticketToken) => {
+      if (ticketToken) ticketTokensRef.current[num] = ticketToken;
       const seq = ++reqSeqRef.current;
       setView(
         (prev) => prev.kind === "thread" && prev.number === num && prev.status === "ready" ? prev : { kind: "thread", number: num, status: "loading" }
       );
       try {
-        const d = await client.withSession((tok) => client.getRequest(num, tok));
+        const d = await runForTicket(num, (tok) => client.getRequest(num, tok));
         if (seq !== reqSeqRef.current) return;
-        const latest = client.cachedSession()?.viewer;
-        if (latest) setViewer(latest);
         setView({ kind: "thread", number: num, status: "ready", detail: d });
       } catch (err) {
         if (seq !== reqSeqRef.current) return;
         setView({ kind: "thread", number: num, status: "error", message: errorMessage(err) });
       }
     },
-    [client]
+    [client, runForTicket]
   );
   react.useEffect(() => {
+    ticketTokensRef.current = {};
     setPortal(null);
     setViewer(client.cachedSession()?.viewer ?? null);
     setRequests([]);
@@ -1237,11 +1283,14 @@ function SupportWidget({
               contextEntries,
               contextNote,
               runAuthed,
-              onSubmitted: () => {
+              onSubmitted: (created) => {
+                if (created.ticket_token) {
+                  ticketTokensRef.current[created.number] = created.ticket_token;
+                }
                 void loadRequests();
               },
-              onViewRequest: (num) => {
-                void openThread(num);
+              onViewRequest: (created) => {
+                void openThread(created.number, created.ticket_token);
               }
             },
             `${portalSlug}:${userKey ?? "anon"}`
@@ -1271,6 +1320,7 @@ function SupportWidget({
             {
               client,
               detail: view.detail,
+              runAuthed: (fn) => runForTicket(view.detail.number, fn),
               onBack: () => {
                 selectView({ kind: "list" });
                 void loadRequests();

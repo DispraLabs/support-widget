@@ -1,5 +1,7 @@
 import type { CustomerState, ImpactOption, PortalForm, SupportContextMap } from "./types";
 
+export const ATTACHMENT_ACCEPT = "image/*,.txt,.log,.json,.pdf,.csv";
+
 export const DEFAULT_IMPACT_OPTIONS: ImpactOption[] = [
   { code: "blocked", label: "I can't work at all" },
   { code: "major", label: "It's badly affecting my work" },

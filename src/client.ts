@@ -11,6 +11,31 @@ import type {
   SupportSSOSession,
 } from "./types";
 
+const EXTENSION_MIME: Record<string, string> = {
+  csv: "text/csv",
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  json: "application/json",
+  log: "text/plain",
+  pdf: "application/pdf",
+  png: "image/png",
+  txt: "text/plain",
+  webp: "image/webp",
+  zip: "application/zip",
+};
+
+function resolveContentType(file: File, filename: string): string {
+  const explicit = file.type?.trim();
+  if (explicit) return explicit;
+  const dot = filename.lastIndexOf(".");
+  if (dot >= 0) {
+    const ext = filename.slice(dot + 1).toLowerCase();
+    if (EXTENSION_MIME[ext]) return EXTENSION_MIME[ext];
+  }
+  return "application/octet-stream";
+}
+
 export class SupportApiError extends Error {
   constructor(
     public status: number,
@@ -111,6 +136,27 @@ export function createSupportClient(opts: SupportClientOptions): SupportClient {
     return stored;
   }
 
+  function errorFromPayload(
+    status: number,
+    payload: { error?: { code?: string; message?: string; details?: Record<string, unknown> } },
+    fallbackCode: string,
+    fallbackMessage: string,
+  ): SupportApiError {
+    return new SupportApiError(
+      status,
+      payload.error?.code ?? fallbackCode,
+      payload.error?.message ?? fallbackMessage,
+      payload.error?.details,
+    );
+  }
+
+  async function parseApiError(res: Response, fallbackCode: string, fallbackMessage: string): Promise<SupportApiError> {
+    const payload = (await res.json().catch(() => ({}))) as {
+      error?: { code?: string; message?: string; details?: Record<string, unknown> };
+    };
+    return errorFromPayload(res.status, payload, fallbackCode, fallbackMessage);
+  }
+
   async function request<T>(
     subpath: string,
     init: { method?: string; body?: unknown; token?: string; signal?: AbortSignal } = {},
@@ -137,12 +183,7 @@ export function createSupportClient(opts: SupportClientOptions): SupportClient {
       error?: { code?: string; message?: string; details?: Record<string, unknown> };
     };
     if (!res.ok || payload.error) {
-      throw new SupportApiError(
-        res.status,
-        payload.error?.code ?? "request_failed",
-        payload.error?.message ?? "Something went wrong. Please try again.",
-        payload.error?.details,
-      );
+      throw errorFromPayload(res.status, payload, "request_failed", "Something went wrong. Please try again.");
     }
     return payload.data as T;
   }
@@ -245,7 +286,7 @@ export function createSupportClient(opts: SupportClientOptions): SupportClient {
       }),
     uploadAttachment: async (file: File, token?: string): Promise<SupportAttachment> => {
       const filename = file.name || "attachment.png";
-      const contentType = file.type || "application/octet-stream";
+      const contentType = resolveContentType(file, filename);
       const slot = await request<{ attachment_id: string; upload_url: string }>("/attachments", {
         method: "POST",
         token,
@@ -265,15 +306,7 @@ export function createSupportClient(opts: SupportClientOptions): SupportClient {
         throw new Error("Could not upload that file. Check your connection and try again.");
       }
       if (!upRes.ok) {
-        const payload = (await upRes.json().catch(() => ({}))) as {
-          error?: { code?: string; message?: string; details?: Record<string, unknown> };
-        };
-        throw new SupportApiError(
-          upRes.status,
-          payload.error?.code ?? "upload_failed",
-          payload.error?.message ?? "Could not upload that file.",
-          payload.error?.details,
-        );
+        throw await parseApiError(upRes, "upload_failed", "Could not upload that file.");
       }
       return {
         id: slot.attachment_id,
